@@ -1,3 +1,4 @@
+import { formatDate } from '../lib/task-utils';
 import type { Task } from '../types/task';
 
 interface TaskListProps {
@@ -11,11 +12,6 @@ const PRIORITY_BG: Record<Task['priority'], string> = {
   medium: '#fde047',
   high: '#f87171',
 };
-
-function formatDate(iso?: string | null) {
-  if (!iso) return null;
-  return new Date(iso).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' });
-}
 
 export function TaskList({ tasks, onToggleDone, onDelete }: TaskListProps) {
   if (tasks.length === 0) {

@@ -4,7 +4,9 @@ import { AppBackground } from '../components/AppBackground';
 import { TaskForm } from '../components/TaskForm';
 import { TaskList } from '../components/TaskList';
 import { useAuth } from '../context/AuthContext';
+import { useDebounce } from '../hooks/useDebounce';
 import { useTasks } from '../hooks/useTasks';
+import { countTasks, filterTasks } from '../lib/task-utils';
 import type { CreateTaskInput } from '../types/task';
 
 const STAT_CARDS = [
@@ -13,15 +15,34 @@ const STAT_CARDS = [
   { key: 'pending', label: 'Berjalan', bg: '#fde047' },
 ] as const;
 
+// Jumlah task yang ditampilkan di awal dan setiap kali tombol "Muat lebih banyak" diklik
+const TASKS_PER_PAGE = 10;
+
 export function TasksPage() {
   const { tasks, loading, error, createTask, updateTask, deleteTask } = useTasks();
   const { user, logout } = useAuth();
   const [aiDraft, setAiDraft] = useState<CreateTaskInput | null>(null);
 
-  const stats = useMemo(() => {
-    const done = tasks.filter((t) => t.done).length;
-    return { total: tasks.length, done, pending: tasks.length - done };
-  }, [tasks]);
+  const [search, setSearch] = useState('');
+  const [visibleCount, setVisibleCount] = useState(TASKS_PER_PAGE);
+
+  // Debounce: filter baru dijalankan 300ms setelah user berhenti mengetik
+  const debouncedSearch = useDebounce(search, 300);
+
+  // useMemo: hanya dihitung ulang jika tasks atau kata kunci berubah
+  const stats = useMemo(() => countTasks(tasks), [tasks]);
+  const filteredTasks = useMemo(
+    () => filterTasks(tasks, debouncedSearch),
+    [tasks, debouncedSearch],
+  );
+
+  // Load more: hanya sebagian task yang dirender
+  const visibleTasks = filteredTasks.slice(0, visibleCount);
+
+  const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setSearch(e.target.value);
+    setVisibleCount(TASKS_PER_PAGE);
+  };
 
   return (
     <div className="app-shell">
@@ -124,12 +145,36 @@ export function TasksPage() {
             {error}
           </p>
         )}
-        {!loading && !error && (
+        {tasks.length > 0 && (
+          <input
+            type="search"
+            className="field-base rounded-xl px-3.5 py-2.5 text-sm font-medium text-[#111111] placeholder:text-[#9a9a9a]"
+            placeholder="Cari judul atau deskripsi task..."
+            aria-label="Cari task"
+            value={search}
+            onChange={handleSearchChange}
+          />
+        )}
+        {tasks.length > 0 && filteredTasks.length === 0 && (
+          <p className="neo-card rounded-xl p-4 text-center text-sm font-bold text-[#111111]">
+            Tidak ada task yang cocok.
+          </p>
+        )}
+        {!loading && !error && (tasks.length === 0 || filteredTasks.length > 0) && (
           <TaskList
-            tasks={tasks}
+            tasks={visibleTasks}
             onToggleDone={(id, done) => updateTask(id, { done })}
             onDelete={deleteTask}
           />
+        )}
+        {visibleCount < filteredTasks.length && (
+          <button
+            type="button"
+            onClick={() => setVisibleCount(visibleCount + TASKS_PER_PAGE)}
+            className="neo-border neo-press-sm rounded-xl bg-white px-4 py-2.5 text-sm font-extrabold uppercase tracking-wide text-[#111111]"
+          >
+            Muat lebih banyak ({visibleTasks.length} dari {filteredTasks.length})
+          </button>
         )}
       </div>
     </div>
